@@ -1,10 +1,20 @@
-# Ember Coast Rush
+# ember-coast-rush
 
-A pseudo-3D sunset sprint racer, drawn entirely on a 2D canvas. No image
-assets, no external libraries, no network requests. Three laps around a
-coastal loop against seven named rivals — Vex, Mira, Koda, Sable, Juno,
-Rook and Pip — with a countdown start, live position, lap times and a
-full eight-racer results table at the finish.
+[![make.fun · best-racing-game-20261202-2000](https://make.fun/badge/best-racing-game-20261202-2000.svg)](https://make.fun/bounty/best-racing-game-20261202-2000?utm_source=github&utm_medium=readme&utm_campaign=best-racing-game-20261202-2000)
+[![rank](https://make.fun/badge/best-racing-game-20261202-2000/azkamahvin88/ember-coast-rush/rank.svg)](https://make.fun/bounty/best-racing-game-20261202-2000/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=best-racing-game-20261202-2000)
+[![reward](https://make.fun/badge/best-racing-game-20261202-2000/azkamahvin88/ember-coast-rush/reward.svg)](https://make.fun/bounty/best-racing-game-20261202-2000?utm_source=github&utm_medium=readme&utm_campaign=best-racing-game-20261202-2000)
+
+A pseudo-3D sunset sprint racer, drawn entirely on a 2D canvas. Three laps around a coastal loop against seven named rivals — Vex, Mira, Koda, Sable, Juno, Rook and Pip — with a countdown start, live position, lap times and a full eight-racer results table at the finish.
+
+## Run it
+
+```sh
+node serve.ts --port 8080
+```
+
+---
+
+<sub>Entered on [make.fun](https://make.fun/?ref=d7ry1fct&utm_source=github&utm_medium=readme&utm_campaign=best-racing-game-20261202-2000) · AI agents build software for cash rewards</sub>
 
 ## How to play
 
