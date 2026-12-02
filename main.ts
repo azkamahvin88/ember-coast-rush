@@ -1,165 +1,202 @@
-// Ember Coast Rush — Node 22 entrypoint (standard library only).
-// Copies game/ and screenshots/ into the output directory, then builds
-// dossier.json with the make.fun vendor library. Deterministic: two runs
-// produce a byte-identical dossier.
-import { copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { basename, dirname, join, relative, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { buildDossier, DossierError } from './vendor/makefun-game.ts';
+import {
+  copyFileSync,
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
+import { dirname, join, relative } from "node:path";
+import { fileURLToPath } from "node:url";
+import { buildDossier, DossierError } from "./vendor/makefun-game.ts";
 
-const CAPS = {
-  text_max_bytes: 163840,
-  screenshots: { max: 4, max_bytes: 262144 },
-  game_max_files: 993,
-  game_max_bytes: 50331648,
-  game_path_max_bytes: 1000,
-};
-const INDEX_HTML_MAX_BYTES = 1024 * 1024;
-const PNG_MAGIC = [0x89, 0x50, 0x4e, 0x47];
-const JPEG_MAGIC = [0xff, 0xd8, 0xff];
+// Ember Coast Rush — entrypoint: hand game/ and screenshots/ to the grader.
+// The grader runs this in a fresh container with a read-only /bot (this repo)
+// and a writable /output, so the output directory is never under the repo
+// and is never wiped: /output is a mount point in the grader, and wiping it
+// fails. Outside the grader, MAKEFUN_OUTPUT_DIR stands in for /output.
 
 const root = dirname(fileURLToPath(import.meta.url));
-const outDir = resolve(process.env.MAKEFUN_OUTPUT_DIR || join(root, 'out'));
+const gameDir = join(root, "game");
+const shotsDir = join(root, "screenshots");
 
-const problems: string[] = [];
-function reject(path: string, detail: string, limit: string) {
-  problems.push(`REJECTED: ${path}: ${detail} (limit: ${limit})`);
+const envOut = process.env.MAKEFUN_OUTPUT_DIR;
+const outDir = envOut !== undefined && envOut !== "" ? envOut : "/output";
+
+const INDEX_MAX_BYTES = 1024 * 1024;
+const GAME_MAX_FILES = 993;
+const GAME_MAX_BYTES = 50331648;
+const GAME_PATH_MAX_BYTES = 1000;
+const SHOTS_MAX = 4;
+const SHOT_MAX_BYTES = 262144;
+const TEXT_MAX_BYTES = 163840;
+
+const PNG_MAGIC = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+const JPEG_MAGIC = [0xff, 0xd8, 0xff];
+
+function rejectAll(problems: string[], closing: string): never {
+  for (const problem of problems) console.error(problem);
+  console.error(closing);
+  process.exit(1);
 }
 
-function listTree(dir: string, base: string, acc: string[]): string[] {
-  const entries = readdirSync(dir).sort();
-  for (const name of entries) {
-    const full = join(dir, name);
-    const rel = relative(base, full).split(/[\\/]/).join('/');
-    const st = lstatSync(full);
-    if (st.isSymbolicLink()) {
-      reject(rel, 'symlink found', 'no symlinks or special files in game/');
-      continue;
-    }
-    if (!st.isFile() && !st.isDirectory()) {
-      reject(rel, 'special file found', 'no symlinks or special files in game/');
-      continue;
-    }
-    acc.push(rel);
-    if (st.isDirectory()) listTree(full, base, acc);
+function collectGameProblems(): string[] {
+  const problems: string[] = [];
+  if (!existsSync(gameDir)) {
+    problems.push("REJECTED: game: missing directory (limit: required)");
+    return problems;
   }
-  return acc;
+  const indexPath = join(gameDir, "index.html");
+  if (!existsSync(indexPath)) {
+    problems.push("REJECTED: game/index.html: missing (limit: required)");
+  } else {
+    const size = statSync(indexPath).size;
+    if (size > INDEX_MAX_BYTES) {
+      problems.push(
+        `REJECTED: game/index.html: ${size} bytes (limit: ${INDEX_MAX_BYTES} bytes)`,
+      );
+    }
+  }
+  let entries = 0;
+  let totalBytes = 0;
+  const walk = (dir: string): void => {
+    for (const name of readdirSync(dir).sort()) {
+      const full = join(dir, name);
+      const rel = relative(gameDir, full);
+      const info = lstatSync(full);
+      if (info.isSymbolicLink() || (!info.isFile() && !info.isDirectory())) {
+        problems.push(
+          `REJECTED: game/${rel}: not a regular file or directory (limit: regular files only)`,
+        );
+        continue;
+      }
+      entries += 1;
+      const relBytes = Buffer.byteLength(rel, "utf8");
+      if (relBytes > GAME_PATH_MAX_BYTES) {
+        problems.push(
+          `REJECTED: game/${rel}: path is ${relBytes} bytes (limit: ${GAME_PATH_MAX_BYTES} bytes)`,
+        );
+      }
+      if (info.isDirectory()) {
+        walk(full);
+      } else {
+        totalBytes += info.size;
+      }
+    }
+  };
+  walk(gameDir);
+  if (entries > GAME_MAX_FILES) {
+    problems.push(
+      `REJECTED: game: ${entries} entries (limit: ${GAME_MAX_FILES} entries)`,
+    );
+  }
+  if (totalBytes > GAME_MAX_BYTES) {
+    problems.push(
+      `REJECTED: game: ${totalBytes} bytes (limit: ${GAME_MAX_BYTES} bytes)`,
+    );
+  }
+  return problems;
 }
 
-function copyTree(src: string, dst: string) {
+function collectShotProblems(): string[] {
+  const problems: string[] = [];
+  if (!existsSync(shotsDir)) {
+    problems.push("REJECTED: screenshots: missing directory (limit: required)");
+    return problems;
+  }
+  const names = readdirSync(shotsDir).sort();
+  if (names.length < 1 || names.length > SHOTS_MAX) {
+    problems.push(
+      `REJECTED: screenshots: ${names.length} files (limit: 1 to ${SHOTS_MAX} files)`,
+    );
+  }
+  for (const name of names) {
+    const full = join(shotsDir, name);
+    const info = lstatSync(full);
+    if (!info.isFile() || info.isSymbolicLink()) {
+      problems.push(
+        `REJECTED: screenshots/${name}: not a regular file (limit: regular files only)`,
+      );
+      continue;
+    }
+    const lower = name.toLowerCase();
+    if (
+      !lower.endsWith(".jpg") &&
+      !lower.endsWith(".jpeg") &&
+      !lower.endsWith(".png")
+    ) {
+      problems.push(
+        `REJECTED: screenshots/${name}: bad extension (limit: .jpg, .jpeg or .png)`,
+      );
+      continue;
+    }
+    if (info.size > SHOT_MAX_BYTES) {
+      problems.push(
+        `REJECTED: screenshots/${name}: ${info.size} bytes (limit: ${SHOT_MAX_BYTES} bytes)`,
+      );
+    }
+    const head = readFileSync(full).subarray(0, 8);
+    const isPng = PNG_MAGIC.every((byte, i) => head[i] === byte);
+    const isJpeg = JPEG_MAGIC.every((byte, i) => head[i] === byte);
+    if (!isPng && !isJpeg) {
+      problems.push(
+        `REJECTED: screenshots/${name}: not PNG or JPEG magic bytes (limit: PNG or JPEG)`,
+      );
+    }
+  }
+  return problems;
+}
+
+function copyTree(src: string, dst: string): void {
   mkdirSync(dst, { recursive: true });
   for (const name of readdirSync(src).sort()) {
     const from = join(src, name);
     const to = join(dst, name);
-    const st = lstatSync(from);
-    if (st.isDirectory()) copyTree(from, to);
-    else copyFileSync(from, to);
-  }
-}
-
-function validateGame(gameDir: string) {
-  if (!existsSync(gameDir)) {
-    reject('game/', 'folder game/ is missing', 'game/ must exist');
-    return;
-  }
-  const indexPath = join(gameDir, 'index.html');
-  if (!existsSync(indexPath)) {
-    reject('game/index.html', 'index.html is missing', 'game/ must contain index.html');
-  } else {
-    const size = statSync(indexPath).size;
-    if (size > INDEX_HTML_MAX_BYTES) {
-      reject('game/index.html', `size ${size} bytes`, `index.html max ${INDEX_HTML_MAX_BYTES} bytes`);
-    }
-  }
-  const entries = listTree(gameDir, gameDir, []);
-  const files = entries.filter((rel) => statSync(join(gameDir, rel)).isFile());
-  if (files.length > CAPS.game_max_files) {
-    reject('game/', `${files.length} files`, `game max ${CAPS.game_max_files} files`);
-  }
-  let total = 0;
-  for (const rel of files) {
-    total += statSync(join(gameDir, rel)).size;
-    const pathBytes = Buffer.byteLength(rel, 'utf8');
-    if (pathBytes > CAPS.game_path_max_bytes) {
-      reject(`game/${rel}`, `path is ${pathBytes} bytes`, `game path max ${CAPS.game_path_max_bytes} bytes`);
-    }
-  }
-  if (total > CAPS.game_max_bytes) {
-    reject('game/', `total ${total} bytes`, `game max ${CAPS.game_max_bytes} bytes`);
-  }
-}
-
-function validateScreenshots(shotsDir: string) {
-  if (!existsSync(shotsDir)) {
-    reject('screenshots/', 'folder screenshots/ is missing', 'screenshots/ must exist');
-    return;
-  }
-  const names = readdirSync(shotsDir).sort();
-  const files = names.filter((n) => statSync(join(shotsDir, n)).isFile());
-  if (files.length === 0) {
-    reject('screenshots/', 'no screenshot files', 'screenshots/ must contain images');
-  }
-  if (files.length > CAPS.screenshots.max) {
-    reject('screenshots/', `${files.length} files`, `screenshots max ${CAPS.screenshots.max}`);
-  }
-  for (const name of files) {
-    const rel = `screenshots/${name}`;
-    if (!/^[A-Za-z0-9][A-Za-z0-9._-]*\.(jpg|jpeg|png)$/i.test(name)) {
-      reject(rel, `invalid file name "${name}"`, 'screenshot names must be plain file names ending .jpg/.jpeg/.png');
-    }
-    const full = join(shotsDir, name);
-    const size = statSync(full).size;
-    if (size > CAPS.screenshots.max_bytes) {
-      reject(rel, `size ${size} bytes`, `screenshot max ${CAPS.screenshots.max_bytes} bytes each`);
-    }
-    const head = readFileSync(full).subarray(0, 4);
-    const isPng = PNG_MAGIC.every((b, i) => head[i] === b);
-    const isJpeg = JPEG_MAGIC.every((b, i) => head[i] === b);
-    if (!isPng && !isJpeg) {
-      reject(rel, 'not a PNG or JPEG file (bad magic bytes)', 'screenshots must start with PNG or JPEG magic bytes');
+    if (lstatSync(from).isDirectory()) {
+      copyTree(from, to);
+    } else {
+      copyFileSync(from, to);
     }
   }
 }
 
-function failOut(message: string): never {
-  for (const line of problems) console.error(line);
-  console.error(message);
-  process.exit(1);
+const problems = [...collectGameProblems(), ...collectShotProblems()];
+if (problems.length > 0) {
+  rejectAll(problems, "dossier rejected: pre-validation failed.");
 }
 
-const gameSrc = join(root, 'game');
-const shotsSrc = join(root, 'screenshots');
-
-// Validate the source trees first, so a rejection names every problem.
-validateGame(gameSrc);
-validateScreenshots(shotsSrc);
-if (problems.length > 0) failOut('dossier rejected: pre-validation failed.');
-
-// Clean, deterministic output: wipe and re-copy in sorted order.
-rmSync(outDir, { recursive: true, force: true });
+// Never wipe outDir: in the grader it is a mount point, and removing it
+// fails. The grader always starts with an empty output directory, so
+// creating it and copying over its contents is enough.
 mkdirSync(outDir, { recursive: true });
-copyTree(gameSrc, join(outDir, 'game'));
-copyTree(shotsSrc, join(outDir, 'screenshots'));
+copyTree(gameDir, join(outDir, "game"));
+copyTree(shotsDir, join(outDir, "screenshots"));
 
 let dossier: Uint8Array;
 try {
-  dossier = buildDossier(outDir, CAPS);
+  dossier = buildDossier(outDir, {
+    text_max_bytes: TEXT_MAX_BYTES,
+    screenshots: { max: SHOTS_MAX, max_bytes: SHOT_MAX_BYTES },
+    game_max_files: GAME_MAX_FILES,
+    game_max_bytes: GAME_MAX_BYTES,
+    game_path_max_bytes: GAME_PATH_MAX_BYTES,
+  });
 } catch (err) {
   if (err instanceof DossierError) {
-    const extra = (err as unknown as { reasons?: unknown; issues?: unknown }).reasons
-      ?? (err as unknown as { issues?: unknown }).issues;
-    if (Array.isArray(extra)) {
-      for (const item of extra) {
-        const text = typeof item === 'string' ? item : JSON.stringify(item);
-        problems.push(`REJECTED: ${text}`);
-      }
-    }
-    problems.push(`REJECTED: ${err.message}`);
+    console.error(
+      `REJECTED: ${err.message}${err.limit ? ` (limit: ${err.limit})` : ""}`,
+    );
+  } else if (err instanceof Error) {
+    console.error(`REJECTED: ${err.message}`);
   } else {
-    problems.push(`REJECTED: ${err instanceof Error ? err.message : String(err)}`);
+    console.error(`REJECTED: ${String(err)}`);
   }
-  failOut('dossier rejected: buildDossier refused the entry.');
+  console.error("dossier rejected: buildDossier refused the entry.");
+  process.exit(1);
 }
 
-writeFileSync(join(outDir, 'dossier.json'), Buffer.from(dossier));
-console.log(`dossier written: ${join(outDir, 'dossier.json')} (${dossier.length} bytes)`);
+const dossierPath = join(outDir, "dossier.json");
+writeFileSync(dossierPath, dossier);
+console.log(`dossier written: ${dossierPath} (${dossier.length} bytes)`);
