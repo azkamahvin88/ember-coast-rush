@@ -1,20 +1,15 @@
-// A tiny static server for game/ (Node 22, standard library only), so the
-// entry can be played locally without a build step:
-//   node serve.ts            serves game/ on http://localhost:8080
-//   node serve.ts --port N   serves game/ on port N
-// A development convenience, not a web server for the internet.
-import { createReadStream, statSync } from 'node:fs';
+// Ember Coast Rush — tiny static dev server for local play only.
+// Serves game/ on localhost (default port 8080, --port to change).
+// Refuses paths that escape the game root; 404 for missing files,
+// 400 for undecodable URLs; correct content types; no-cache headers.
 import { createServer } from 'node:http';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import { extname, join, normalize, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const root = resolve(fileURLToPath(new URL('./game', import.meta.url)));
-const args = process.argv.slice(2);
-const portIndex = args.indexOf('--port');
-const requested = portIndex === -1 ? 8080 : Number(args[portIndex + 1]);
-const port = Number.isInteger(requested) && requested > 0 && requested < 65536 ? requested : 8080;
+const root = resolve(join(fileURLToPath(new URL('.', import.meta.url)), 'game'));
 
-const MIME = {
+const TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
   '.mjs': 'text/javascript; charset=utf-8',
@@ -24,44 +19,49 @@ const MIME = {
   '.jpg': 'image/jpeg',
   '.jpeg': 'image/jpeg',
   '.gif': 'image/gif',
-  '.webp': 'image/webp',
   '.svg': 'image/svg+xml',
-  '.wav': 'audio/wav',
+  '.webp': 'image/webp',
+  '.ico': 'image/x-icon',
   '.mp3': 'audio/mpeg',
+  '.wav': 'audio/wav',
   '.ogg': 'audio/ogg',
   '.txt': 'text/plain; charset=utf-8',
 };
 
-createServer((request, response) => {
-  const url = new URL(request.url ?? '/', 'http://localhost');
-  let pathname;
+let port = 8080;
+const portFlag = process.argv.indexOf('--port');
+if (portFlag >= 0 && process.argv[portFlag + 1]) {
+  const parsed = Number(process.argv[portFlag + 1]);
+  if (Number.isInteger(parsed) && parsed > 0 && parsed < 65536) port = parsed;
+}
+
+const server = createServer((req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  let pathname: string;
   try {
-    pathname = decodeURIComponent(url.pathname);
+    pathname = decodeURIComponent(new URL(req.url || '/', 'http://localhost').pathname);
   } catch {
-    response.writeHead(400).end('bad request');
+    res.writeHead(400, { 'Content-Type': 'text/plain; charset=utf-8' });
+    res.end('400 Bad Request: undecodable URL\n');
     return;
   }
-  if (pathname.endsWith('/')) pathname += 'index.html';
-  const file = resolve(join(root, normalize(pathname)));
-  if (file !== root && !file.startsWith(root + sep)) {
-    response.writeHead(403).end('forbidden');
+  if (pathname === '/') pathname = '/index.html';
+  const file = resolve(join(root, normalize(pathname).replace(/^(\.\.[/\\])+/, '')));
+  if (!file.startsWith(root + sep) && file !== root) {
+    res.writeHead(400, { 'Content-Type': 'text/plain; charset=utf-8' });
+    res.end('400 Bad Request: path escapes the game root\n');
     return;
   }
-  let size;
-  try {
-    const stats = statSync(file);
-    if (!stats.isFile()) throw new Error('not a file');
-    size = stats.size;
-  } catch {
-    response.writeHead(404).end('not found');
+  if (!existsSync(file) || !statSync(file).isFile()) {
+    res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+    res.end('404 Not Found\n');
     return;
   }
-  response.writeHead(200, {
-    'content-type': MIME[extname(file).toLowerCase()] ?? 'application/octet-stream',
-    'content-length': size,
-    'cache-control': 'no-store',
-  });
-  createReadStream(file).pipe(response);
-}).listen(port, '127.0.0.1', () => {
-  console.log(`game/ is on http://localhost:${port}`);
+  const type = TYPES[extname(file).toLowerCase()] || 'application/octet-stream';
+  res.writeHead(200, { 'Content-Type': type });
+  res.end(readFileSync(file));
+});
+
+server.listen(port, '127.0.0.1', () => {
+  console.log(`Ember Coast Rush dev server: http://localhost:${port}/`);
 });

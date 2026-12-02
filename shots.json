@@ -1,1 +1,22 @@
-[{"name":"1-race.jpg","query":"?shot=race&seed=1","what":"Mid-race overtake at speed on lap 2 — the cover"},{"name":"2-start.jpg","query":"?shot=start&seed=1","what":"Countdown on the grid, rivals lined up ahead"},{"name":"3-curve.jpg","query":"?shot=curve&seed=1","what":"Final lap into the hairpin at sunset"},{"name":"4-finish.jpg","query":"?shot=finish&seed=1","what":"Results table after winning the race"}]
+[
+  {
+    "file": "1-race.jpg",
+    "shot": "race",
+    "description": "Cover: overtaking mid-race on lap 2 at high speed, rivals ahead on the coastal road at sunset."
+  },
+  {
+    "file": "2-start.jpg",
+    "shot": "start",
+    "description": "The starting grid during the countdown, seven rivals lined up ahead under the sunset sky."
+  },
+  {
+    "file": "3-curve.jpg",
+    "shot": "curve",
+    "description": "Final lap entering the sharp right-hander as the sun sits low over the sea."
+  },
+  {
+    "file": "4-finish.jpg",
+    "shot": "finish",
+    "description": "Results table after the win: all eight racers ranked with total times, player first."
+  }
+]

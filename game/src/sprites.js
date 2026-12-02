@@ -1,253 +1,277 @@
-// Ember Coast Rush — every picture in the game is painted in code on
-// offscreen canvases when the page loads: the cars, the palms, the signs.
-// No image files, no network, nothing borrowed.
-function blankCanvas(w, h) {
+// Ember Coast Rush — every picture is painted in code on offscreen canvases.
+// No image files anywhere: race cars (rear view), palms, signs, rocks,
+// bushes, lamps and the finish gantry.
+function makeCanvas(w, h) {
   const c = document.createElement('canvas');
   c.width = w;
   c.height = h;
   return c;
 }
 
-function rounded(g, x, y, w, h, r) {
-  g.beginPath();
-  g.moveTo(x + r, y);
-  g.arcTo(x + w, y, x + w, y + h, r);
-  g.arcTo(x + w, y + h, x, y + h, r);
-  g.arcTo(x, y + h, x, y, r);
-  g.arcTo(x, y, x + w, y, r);
-  g.closePath();
+function shade(hex, amt) {
+  const n = parseInt(hex.slice(1), 16);
+  const r = Math.max(0, Math.min(255, (n >> 16) + amt));
+  const g = Math.max(0, Math.min(255, ((n >> 8) & 255) + amt));
+  const b = Math.max(0, Math.min(255, (n & 255) + amt));
+  return `rgb(${r},${g},${b})`;
 }
 
-// A race car from behind, built from flat shapes. `body` is the paint,
-// `trim` the accent stripe, `num` the number on the rear wing.
-export function drawCarSprite(body, trim, num) {
-  const W = 220;
-  const H = 150;
-  const c = blankCanvas(W, H);
+// Rear view of a race car. Plate carries the driver's number.
+function drawCar(color, number) {
+  const c = makeCanvas(260, 170);
   const g = c.getContext('2d');
-
-  // Rear wing, with its endplates and the number plate.
-  g.fillStyle = '#101418';
-  g.fillRect(18, 8, 184, 16);
-  g.fillStyle = trim;
-  g.fillRect(18, 8, 184, 4);
-  g.fillStyle = '#101418';
-  g.fillRect(14, 2, 10, 30);
-  g.fillRect(196, 2, 10, 30);
-  g.fillStyle = '#f5f2e8';
-  g.fillRect(92, 10, 36, 12);
-  g.fillStyle = '#101418';
-  g.font = 'bold 11px sans-serif';
+  // soft shadow
+  g.fillStyle = 'rgba(0,0,0,0.35)';
+  g.beginPath();
+  g.ellipse(130, 152, 108, 12, 0, 0, Math.PI * 2);
+  g.fill();
+  // wheels
+  g.fillStyle = '#14100e';
+  for (const x of [38, 222]) {
+    g.fillRect(x - 18, 96, 36, 56);
+    g.fillStyle = '#3a3a3a';
+    g.fillRect(x - 12, 104, 24, 40);
+    g.fillStyle = '#14100e';
+  }
+  // body: tapered rear deck
+  g.fillStyle = shade(color, -18);
+  g.beginPath();
+  g.moveTo(52, 96);
+  g.lineTo(70, 52);
+  g.lineTo(190, 52);
+  g.lineTo(208, 96);
+  g.closePath();
+  g.fill();
+  g.fillStyle = color;
+  g.beginPath();
+  g.moveTo(58, 96);
+  g.lineTo(74, 58);
+  g.lineTo(186, 58);
+  g.lineTo(202, 96);
+  g.closePath();
+  g.fill();
+  // centre stripe
+  g.fillStyle = 'rgba(255,255,255,0.85)';
+  g.fillRect(124, 56, 12, 42);
+  // rear wing with end plates
+  g.fillStyle = shade(color, -45);
+  g.fillRect(28, 34, 14, 26);
+  g.fillRect(218, 34, 14, 26);
+  g.fillStyle = shade(color, -30);
+  g.fillRect(28, 30, 204, 12);
+  g.fillStyle = color;
+  g.fillRect(28, 30, 204, 5);
+  // wing struts
+  g.fillStyle = shade(color, -45);
+  g.fillRect(96, 42, 10, 12);
+  g.fillRect(154, 42, 10, 12);
+  // rear window
+  g.fillStyle = '#101826';
+  g.beginPath();
+  g.moveTo(92, 56);
+  g.lineTo(168, 56);
+  g.lineTo(160, 78);
+  g.lineTo(100, 78);
+  g.closePath();
+  g.fill();
+  // number plate
+  g.fillStyle = '#f5f0e6';
+  g.beginPath();
+  g.roundRect(112, 82, 36, 22, 4);
+  g.fill();
+  g.fillStyle = '#181818';
+  g.font = 'bold 15px sans-serif';
   g.textAlign = 'center';
   g.textBaseline = 'middle';
-  g.fillText(String(num), 110, 16);
-
-  // Body: a tapered rear deck.
-  g.beginPath();
-  g.moveTo(52, 30);
-  g.lineTo(168, 30);
-  g.lineTo(188, 96);
-  g.lineTo(32, 96);
-  g.closePath();
-  g.fillStyle = body;
-  g.fill();
-  // Centre stripe.
-  g.fillStyle = trim;
-  g.fillRect(104, 30, 12, 66);
-  // Engine-cover shading.
-  g.fillStyle = 'rgba(0,0,0,0.28)';
-  g.beginPath();
-  g.moveTo(72, 34);
-  g.lineTo(148, 34);
-  g.lineTo(160, 62);
-  g.lineTo(60, 62);
-  g.closePath();
-  g.fill();
-  // Tail lights, amber indicators, diffuser and exhausts.
+  g.fillText(String(number), 130, 94);
+  // bumper + taillights
+  g.fillStyle = shade(color, -55);
+  g.fillRect(52, 118, 156, 12);
   g.fillStyle = '#ff2e2e';
-  g.fillRect(40, 66, 34, 9);
-  g.fillRect(146, 66, 34, 9);
-  g.fillStyle = '#ffd23e';
-  g.fillRect(78, 66, 18, 9);
-  g.fillRect(124, 66, 18, 9);
-  g.fillStyle = '#101418';
-  g.fillRect(58, 84, 104, 12);
-  g.fillStyle = trim;
-  g.fillRect(58, 84, 104, 3);
-  g.fillStyle = '#c8ccd2';
+  g.fillRect(60, 100, 34, 10);
+  g.fillRect(166, 100, 34, 10);
+  g.fillStyle = 'rgba(255,80,80,0.5)';
+  g.fillRect(60, 110, 34, 4);
+  g.fillRect(166, 110, 34, 4);
+  // exhausts
+  g.fillStyle = '#222';
   g.beginPath();
-  g.arc(100, 100, 5, 0, Math.PI * 2);
-  g.arc(120, 100, 5, 0, Math.PI * 2);
+  g.arc(118, 128, 5, 0, Math.PI * 2);
+  g.arc(142, 128, 5, 0, Math.PI * 2);
   g.fill();
-  // Wheels.
-  g.fillStyle = '#0b0d0f';
-  g.fillRect(24, 78, 26, 34);
-  g.fillRect(170, 78, 26, 34);
-  g.fillStyle = '#3a4048';
-  g.fillRect(28, 84, 18, 22);
-  g.fillRect(174, 84, 18, 22);
   return c;
 }
 
-export function drawPalmSprite() {
-  const W = 180;
-  const H = 260;
-  const c = blankCanvas(W, H);
+function drawPalm() {
+  const c = makeCanvas(180, 260);
   const g = c.getContext('2d');
-  // Leaning trunk with ring marks.
-  g.strokeStyle = '#7a5230';
-  g.lineWidth = 14;
+  // curved trunk
+  g.strokeStyle = '#6b4a2f';
+  g.lineWidth = 16;
   g.lineCap = 'round';
   g.beginPath();
-  g.moveTo(90, 258);
-  g.quadraticCurveTo(84, 170, 96, 92);
+  g.moveTo(90, 256);
+  g.quadraticCurveTo(70, 170, 96, 84);
   g.stroke();
-  g.strokeStyle = '#8a6238';
-  g.lineWidth = 4;
-  for (let i = 0; i < 5; i++) {
+  g.strokeStyle = '#8a6242';
+  g.lineWidth = 5;
+  for (const y of [210, 180, 150, 120]) {
     g.beginPath();
-    g.moveTo(86 + i, 240 - i * 22);
-    g.lineTo(98 + i, 236 - i * 22);
+    g.moveTo(80, y);
+    g.lineTo(100, y - 6);
     g.stroke();
   }
-  // Fronds fanning out from the crown.
-  g.strokeStyle = '#2e8b4a';
+  // drooping fronds
+  g.strokeStyle = '#2f9e4f';
   g.lineWidth = 9;
   g.lineCap = 'round';
-  const fronds = [
-    [96, 92, 20, 52],
-    [96, 92, 52, 38],
-    [96, 92, 96, 30],
-    [96, 92, 142, 40],
-    [96, 92, 172, 58],
-    [96, 92, 30, 88],
-    [96, 92, 162, 90],
-  ];
-  for (const [x0, y0, x1, y1] of fronds) {
+  const tips = [[20, 60], [46, 30], [86, 14], [126, 26], [160, 56], [150, 92], [30, 96]];
+  for (const [tx, ty] of tips) {
     g.beginPath();
-    g.moveTo(x0, y0);
-    g.quadraticCurveTo((x0 + x1) / 2, y0 - 26, x1, y1);
+    g.moveTo(96, 82);
+    g.quadraticCurveTo((96 + tx) / 2, ty - 14, tx, ty);
     g.stroke();
   }
-  // Two coconuts under the crown.
-  g.fillStyle = '#6b4a2a';
+  // coconuts
+  g.fillStyle = '#5d3d22';
   g.beginPath();
-  g.arc(88, 98, 7, 0, Math.PI * 2);
-  g.arc(104, 100, 7, 0, Math.PI * 2);
+  g.arc(88, 92, 7, 0, Math.PI * 2);
+  g.arc(104, 94, 7, 0, Math.PI * 2);
   g.fill();
   return c;
 }
 
-export function drawSignSprite(text) {
-  const W = 200;
-  const H = 150;
-  const c = blankCanvas(W, H);
+function drawSign() {
+  const c = makeCanvas(140, 170);
   const g = c.getContext('2d');
-  g.fillStyle = '#3a4048';
-  g.fillRect(92, 70, 16, 80);
-  g.fillStyle = '#f5f2e8';
-  g.strokeStyle = '#e23b3b';
-  g.lineWidth = 6;
-  rounded(g, 8, 8, 184, 64, 10);
+  g.fillStyle = '#5b5b5b';
+  g.fillRect(64, 78, 12, 88);
+  g.fillStyle = '#1c4f9c';
+  g.beginPath();
+  g.roundRect(6, 8, 128, 76, 8);
   g.fill();
-  g.stroke();
-  g.fillStyle = '#1c2430';
-  g.font = 'bold 24px sans-serif';
+  g.strokeStyle = '#f5f0e6';
+  g.lineWidth = 4;
+  g.strokeRect(12, 14, 116, 64);
+  g.fillStyle = '#ffd23e';
+  g.font = 'bold 26px sans-serif';
   g.textAlign = 'center';
   g.textBaseline = 'middle';
-  g.fillText(text, 100, 42);
+  g.fillText('COAST', 70, 38);
+  g.fillStyle = '#f5f0e6';
+  g.font = 'bold 18px sans-serif';
+  g.fillText('RUSH', 70, 64);
   return c;
 }
 
-export function drawRockSprite() {
-  const W = 160;
-  const H = 110;
-  const c = blankCanvas(W, H);
+function drawRock() {
+  const c = makeCanvas(160, 110);
   const g = c.getContext('2d');
   g.fillStyle = '#8d8578';
   g.beginPath();
-  g.moveTo(10, 105);
-  g.lineTo(34, 40);
-  g.lineTo(80, 12);
-  g.lineTo(128, 34);
-  g.lineTo(152, 105);
+  g.moveTo(10, 100);
+  g.lineTo(34, 44);
+  g.lineTo(84, 18);
+  g.lineTo(128, 40);
+  g.lineTo(152, 96);
   g.closePath();
   g.fill();
-  // Sunlit face.
-  g.fillStyle = 'rgba(255,255,255,0.18)';
+  g.fillStyle = '#a89e8d';
   g.beginPath();
-  g.moveTo(34, 40);
-  g.lineTo(80, 12);
-  g.lineTo(96, 60);
-  g.lineTo(52, 78);
+  g.moveTo(34, 44);
+  g.lineTo(84, 18);
+  g.lineTo(104, 52);
+  g.lineTo(52, 74);
   g.closePath();
+  g.fill();
+  g.fillStyle = 'rgba(0,0,0,0.25)';
+  g.beginPath();
+  g.ellipse(80, 102, 66, 7, 0, 0, Math.PI * 2);
   g.fill();
   return c;
 }
 
-export function drawBushSprite() {
-  const W = 140;
-  const H = 90;
-  const c = blankCanvas(W, H);
+function drawBush() {
+  const c = makeCanvas(150, 100);
   const g = c.getContext('2d');
-  g.fillStyle = '#2f7d3d';
-  g.beginPath();
-  g.arc(40, 62, 26, 0, Math.PI * 2);
-  g.arc(72, 48, 30, 0, Math.PI * 2);
-  g.arc(104, 64, 24, 0, Math.PI * 2);
-  g.fill();
-  g.fillStyle = '#3a9e4b';
-  g.beginPath();
-  g.arc(58, 52, 16, 0, Math.PI * 2);
-  g.arc(88, 56, 14, 0, Math.PI * 2);
-  g.fill();
+  g.fillStyle = '#2c7a3e';
+  const blobs = [[40, 66, 30], [75, 52, 36], [110, 68, 28], [58, 78, 26], [94, 80, 24]];
+  for (const [x, y, r] of blobs) {
+    g.beginPath();
+    g.arc(x, y, r, 0, Math.PI * 2);
+    g.fill();
+  }
+  g.fillStyle = '#3fae5a';
+  for (const [x, y, r] of [[66, 44, 16], [96, 56, 13], [44, 58, 12]]) {
+    g.beginPath();
+    g.arc(x, y, r, 0, Math.PI * 2);
+    g.fill();
+  }
   return c;
 }
 
-export function drawLampSprite() {
-  const W = 120;
-  const H = 260;
-  const c = blankCanvas(W, H);
+function drawLamp() {
+  const c = makeCanvas(90, 260);
   const g = c.getContext('2d');
-  g.strokeStyle = '#2c313a';
+  g.strokeStyle = '#3d3d46';
   g.lineWidth = 8;
   g.lineCap = 'round';
   g.beginPath();
-  g.moveTo(60, 258);
-  g.lineTo(60, 30);
-  g.quadraticCurveTo(60, 10, 84, 12);
+  g.moveTo(46, 256);
+  g.lineTo(46, 40);
+  g.quadraticCurveTo(46, 18, 72, 18);
   g.stroke();
+  // glowing head
+  const glow = g.createRadialGradient(76, 22, 2, 76, 22, 26);
+  glow.addColorStop(0, 'rgba(255,220,130,0.9)');
+  glow.addColorStop(1, 'rgba(255,180,80,0)');
+  g.fillStyle = glow;
+  g.beginPath();
+  g.arc(76, 22, 26, 0, Math.PI * 2);
+  g.fill();
   g.fillStyle = '#ffe9a8';
   g.beginPath();
-  g.arc(88, 16, 9, 0, Math.PI * 2);
-  g.fill();
-  g.fillStyle = 'rgba(255,233,168,0.25)';
-  g.beginPath();
-  g.arc(88, 16, 20, 0, Math.PI * 2);
+  g.arc(74, 20, 7, 0, Math.PI * 2);
   g.fill();
   return c;
 }
 
-// The seven rivals, each in its own paint job.
-export const RIVAL_PAINTS = [
-  { body: '#e23b3b', trim: '#ffd23e', num: 7 },
-  { body: '#2e6fd8', trim: '#ffffff', num: 12 },
-  { body: '#f2f2f2', trim: '#e23b3b', num: 23 },
-  { body: '#8b2fd8', trim: '#ffd23e', num: 31 },
-  { body: '#1fa37c', trim: '#ffffff', num: 44 },
-  { body: '#e8862e', trim: '#1c2430', num: 55 },
-  { body: '#22262e', trim: '#2e6fd8', num: 68 },
-];
+function drawGantry() {
+  const c = makeCanvas(560, 120);
+  const g = c.getContext('2d');
+  // posts
+  g.fillStyle = '#2c2c34';
+  g.fillRect(6, 18, 16, 100);
+  g.fillRect(538, 18, 16, 100);
+  // checkered banner
+  const sq = 14;
+  for (let row = 0; row < 4; row++) {
+    for (let col = 0; col < 38; col++) {
+      g.fillStyle = (row + col) % 2 === 0 ? '#111' : '#f5f0e6';
+      g.fillRect(22 + col * sq, 18 + row * sq, sq, sq);
+    }
+  }
+  g.fillStyle = '#ffd23e';
+  g.font = 'bold 22px sans-serif';
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.fillText('FINISH', 280, 92);
+  return c;
+}
 
-export function buildSprites() {
+export function makeSprites() {
+  const carCache = new Map();
   return {
-    player: drawCarSprite('#ffd23e', '#1c2430', 1),
-    rivals: RIVAL_PAINTS.map((p) => drawCarSprite(p.body, p.trim, p.num)),
-    palm: drawPalmSprite(),
-    signA: drawSignSprite('COAST'),
-    signB: drawSignSprite('LAP 3'),
-    rock: drawRockSprite(),
-    bush: drawBushSprite(),
-    lamp: drawLampSprite(),
+    car(color, number = 1) {
+      const key = `${color}:${number}`;
+      if (!carCache.has(key)) carCache.set(key, drawCar(color, number));
+      return carCache.get(key);
+    },
+    palm: drawPalm(),
+    sign: drawSign(),
+    rock: drawRock(),
+    bush: drawBush(),
+    lamp: drawLamp(),
+    gantry: drawGantry(),
   };
 }

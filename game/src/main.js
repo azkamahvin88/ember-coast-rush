@@ -1,31 +1,35 @@
-// Ember Coast Rush — entry point. Boots the game, runs the frame loop,
-// and honours ?shot=<start|race|curve|finish> for deterministic screenshots.
+// Ember Coast Rush — boot: builds the game, surfaces page errors, runs the
+// frame loop with a capped time step. With ?shot=<name> it renders one
+// deterministic staged frame instead of looping.
 import { Game } from './game.js';
 
-window.addEventListener('error', (e) => {
-  document.body.setAttribute('data-error', String(e.message || e.error || 'error'));
+const canvas = document.getElementById('game');
+const statusEl = document.getElementById('status');
+
+window.addEventListener('error', (event) => {
+  document.body.dataset.error = String(event.message || 'error');
 });
 
-const canvas = document.getElementById('game');
 const game = new Game(canvas);
 
 const params = new URLSearchParams(window.location.search);
 const shot = params.get('shot');
 if (shot) {
-  game.applyShot(shot);
+  game.setShot(shot);
+  game.render();
+  if (statusEl) statusEl.textContent = `Ember Coast Rush screenshot state: ${shot}.`;
 } else {
   let last = performance.now();
-  const loop = (now) => {
-    const dt = Math.min(0.05, (now - last) / 1000);
+  const frame = (now) => {
+    const dt = Math.min((now - last) / 1000, 0.05);
     last = now;
-    game.frame(dt);
-    requestAnimationFrame(loop);
+    game.update(dt);
+    game.render();
+    requestAnimationFrame(frame);
   };
-  requestAnimationFrame(loop);
-  // The title screen wants a first frame even before the loop's first tick.
-  game.frame(0.016);
+  game.render();
+  requestAnimationFrame(frame);
+  if (statusEl) statusEl.textContent = 'Ember Coast Rush loaded. Press Enter to start the race.';
 }
 
-const status = document.getElementById('status');
-if (status) status.textContent = 'Ember Coast Rush loaded. Press Enter to race.';
 window.__game = game;
