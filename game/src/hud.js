@@ -1,6 +1,6 @@
-// Ember Coast Rush — the HUD: lap counter, position, speed, minimap, messages,
-// title screen and results table. Everything is drawn on the canvas so a
-// screenshot always shows the whole game state.
+// Ember Coast Rush — the HUD: lap counter, position, speed, lap
+// progress, messages, title screen and the results table. Everything is
+// drawn on the canvas, so a screenshot always shows the whole game state.
 import { formatTime, ordinal } from './rng.js';
 
 export class Hud {
@@ -20,9 +20,6 @@ export class Hud {
   }
 
   draw(state) {
-    const ctx = this.ctx;
-    const w = ctx.canvas.width;
-    const h = ctx.canvas.height;
     if (state.phase === 'title') return this.drawTitle(state);
     if (state.phase === 'results') {
       this.drawRaceHud(state);
@@ -38,7 +35,7 @@ export class Hud {
     const w = ctx.canvas.width;
     const h = ctx.canvas.height;
 
-    // Top-left: lap counter + times.
+    // Top-left: lap counter and lap times.
     this.panel(16, 14, 218, 96);
     ctx.fillStyle = '#ffd23e';
     ctx.font = 'bold 34px sans-serif';
@@ -51,7 +48,7 @@ export class Hud {
     ctx.fillStyle = '#b9c0cc';
     ctx.fillText(`BEST  ${state.bestLap > 0 ? formatTime(state.bestLap) : '--:--.--'}`, 30, 100);
 
-    // Top-right: position.
+    // Top-right: live position.
     this.panel(w - 174, 14, 158, 96);
     ctx.fillStyle = '#ffd23e';
     ctx.font = 'bold 40px sans-serif';
@@ -64,7 +61,7 @@ export class Hud {
     ctx.font = '13px sans-serif';
     ctx.fillText(state.lap === state.totalLaps ? 'FINAL LAP' : `RACE ${state.raceName}`, w - 95, 100);
 
-    // Bottom-right: speed.
+    // Bottom-right: speedometer, big number plus a bar.
     this.panel(w - 214, h - 106, 198, 92);
     ctx.fillStyle = '#f5f2e8';
     ctx.font = 'bold 52px sans-serif';
@@ -73,7 +70,6 @@ export class Hud {
     ctx.font = '15px sans-serif';
     ctx.fillStyle = '#b9c0cc';
     ctx.fillText('km/h', w - 28, h - 44);
-    // Speed bar.
     const barW = 168;
     const ratio = Math.max(0, Math.min(1, state.speedKmh / 320));
     ctx.fillStyle = 'rgba(255,255,255,0.18)';
@@ -81,12 +77,12 @@ export class Hud {
     ctx.fillStyle = ratio > 0.85 ? '#ff5a3c' : '#ffd23e';
     ctx.fillRect(w - 198, h - 30, barW * ratio, 8);
 
-    // Bottom-left: lap progress — where everyone is on this lap, with the
+    // Bottom-left: lap progress — every car as a dot on this lap, the
     // checkered flag at the end. (A pseudo-3D road has no true map: its
     // world is a winding line, not a loop, so a map would lie.)
     this.drawProgress(state, 16, h - 132, 210, 118);
 
-    // Bottom-centre: controls hint, small.
+    // Bottom-centre: the controls, small.
     ctx.fillStyle = 'rgba(245,242,232,0.75)';
     ctx.font = '13px sans-serif';
     ctx.textAlign = 'center';
@@ -97,10 +93,10 @@ export class Hud {
     const ctx = this.ctx;
     this.panel(x, y, w, h);
     const trackLen = state.track.length;
-    const frac = (d) => ((d % trackLen) + trackLen) % trackLen / trackLen;
+    const frac = (d) => (((d % trackLen) + trackLen) % trackLen) / trackLen;
     const px = (f) => x + 16 + f * (w - 32);
     const midY = y + h / 2 + 6;
-    // The lap as a line, start at the left, checkered flag at the right.
+    // The lap as one line, start on the left, flag on the right.
     ctx.strokeStyle = 'rgba(245,242,232,0.5)';
     ctx.lineWidth = 3;
     ctx.beginPath();
@@ -114,14 +110,14 @@ export class Hud {
       ctx.fillRect(px(1) + 2, midY - 14 + i * 7, 7, 3.5);
       ctx.fillRect(px(1) + 9, midY - 14 + i * 7 + 3.5, 7, 3.5);
     }
-    // Rivals as dots.
+    // Rivals as small red dots.
     for (const car of state.cars) {
       ctx.fillStyle = '#ff8a7a';
       ctx.beginPath();
       ctx.arc(px(frac(car.dist)), midY, 4, 0, Math.PI * 2);
       ctx.fill();
     }
-    // Player as a bigger yellow dot with a dark ring.
+    // The player: a bigger yellow dot with a dark ring.
     ctx.fillStyle = '#ffd23e';
     ctx.strokeStyle = '#111318';
     ctx.lineWidth = 1.5;

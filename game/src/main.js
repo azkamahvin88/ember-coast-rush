@@ -1,5 +1,5 @@
-// Ember Coast Rush — entry point. Boots the game, runs the frame loop, and
-// honours ?shot=<start|race|curve|finish> for deterministic screenshots.
+// Ember Coast Rush — entry point. Boots the game, runs the frame loop,
+// and honours ?shot=<start|race|curve|finish> for deterministic screenshots.
 import { Game } from './game.js';
 
 window.addEventListener('error', (e) => {
@@ -22,7 +22,7 @@ if (shot) {
     requestAnimationFrame(loop);
   };
   requestAnimationFrame(loop);
-  // Title screen needs a first frame even before the loop's first tick.
+  // The title screen wants a first frame even before the loop's first tick.
   game.frame(0.016);
 }
 

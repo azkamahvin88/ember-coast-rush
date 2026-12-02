@@ -2,7 +2,7 @@
 // entry can be played locally without a build step:
 //   node serve.ts            serves game/ on http://localhost:8080
 //   node serve.ts --port N   serves game/ on port N
-// Development convenience, not a web server for the internet.
+// A development convenience, not a web server for the internet.
 import { createReadStream, statSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { extname, join, normalize, resolve, sep } from 'node:path';

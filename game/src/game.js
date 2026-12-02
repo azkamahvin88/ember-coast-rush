@@ -1,5 +1,7 @@
-// Ember Coast Rush — the game itself: state machine, driving physics, the
-// seven rivals, lap timing, input and the deterministic screenshot states.
+// Ember Coast Rush — the game itself: the state machine (title ->
+// countdown -> racing -> results), arcade driving physics, seven
+// rubber-banding rivals, lap timing, collisions, input, and the fixed
+// screenshot states behind `?shot=`.
 import {
   buildTrack, findSegment, SEGMENT_LENGTH, ROAD_WIDTH, MAX_SPEED, TOP_SPEED_KMH,
   PLAYER_Z, CAMERA_HEIGHT, LANES,
@@ -58,15 +60,16 @@ export class Game {
     this.shake = 0;
     this.finished = false;
     this.results = [];
-    // Seven rivals on the grid ahead of the player, two columns.
+    // Seven rivals on the grid ahead of the player, in two columns.
     this.cars = RIVAL_NAMES.map((name, i) => {
       const col = i % 2 === 0 ? -0.45 : 0.45;
       const row = Math.floor(i / 2);
+      const z = 500 + row * 420 + (i % 2) * 60;
       return {
         name,
         spriteIndex: i,
-        z: 500 + row * 420 + (i % 2) * 60,
-        dist: 500 + row * 420 + (i % 2) * 60,
+        z,
+        dist: z,
         offset: col,
         speed: 0,
         baseRatio: 0.8 + rng() * 0.13,
@@ -120,7 +123,7 @@ export class Game {
     const h = window.innerHeight;
     if (this.canvas.width !== w || this.canvas.height !== h) {
       this.renderer.resize(w, h);
-      // Resizing clears the canvas: a frozen screenshot state must repaint.
+      // Resizing clears the canvas, so a frozen screenshot state repaints.
       if (this.shotMode) this.render(0);
     }
   }
@@ -153,7 +156,7 @@ export class Game {
     this.time += dt;
     this.blink = Math.floor(this.time * 2) % 2 === 0;
     if (this.phase === 'title') {
-      // Idle camera drift on the title screen: slow cruise along the coast.
+      // Idle camera drift on the title screen: a slow cruise along the coast.
       this.position = (this.position + MAX_SPEED * 0.12 * dt) % this.track.length;
       this.playerX = Math.sin(this.time * 0.2) * 0.2;
       this.updateCars(dt, true);
@@ -200,14 +203,14 @@ export class Game {
     this.steer = lerp(this.steer, steerInput, Math.min(1, dt * 8));
 
     const dtSpeed = dt * 2.4 * speedRatio;
-    const startPosition = this.position;
     if (up) this.speed += ACCEL * dt;
     else this.speed -= DECEL * dt * 0.6;
     if (down) this.speed -= BRAKE * dt;
-    // Steering + centrifugal push on curves.
+    // Steering, plus the centrifugal push that drags the car outward
+    // on curves.
     this.playerX += dtSpeed * this.steer;
     this.playerX -= dtSpeed * speedRatio * playerSegment.curve * CENTRIFUGAL;
-    // Off-road: rumble, slow down, hard cap.
+    // Off the road: rumble, heavy drag, and a hard speed cap.
     const offroad = Math.abs(this.playerX) > 1;
     if (offroad) {
       this.speed -= OFFROAD_DECEL * MAX_SPEED * dt * 0.4;
@@ -220,7 +223,8 @@ export class Game {
     this.hillOffset += playerSegment.curve * dtSpeed * 0.008;
     this.shake = Math.max(0, this.shake - dt * 3);
 
-    // Lap timing.
+    // Lap timing: crossing the line starts the next lap, and the third
+    // crossing ends the race.
     this.raceTime += dt;
     const lapNow = Math.floor(this.position / this.track.length) + 1;
     if (lapNow !== this.lap) {
@@ -246,7 +250,6 @@ export class Game {
     this.sound.setEngine(speedRatio, offroad, Math.abs(this.steer) > 0.8 && speedRatio > 0.5);
     const bounce = offroad ? Math.sin(this.time * 40) * 3 : Math.sin(this.time * 24) * speedRatio * 1.5;
     this.render(bounce);
-    void startPosition;
   }
 
   updateCars(dt, holding) {
@@ -255,7 +258,8 @@ export class Game {
     for (const car of this.cars) {
       const seg = findSegment(track, car.z);
       if (!holding) {
-        // Rubber-banding: rivals chase the player when behind, ease off ahead.
+        // Rubber-banding: a rival chases harder when it is behind the
+        // player, and eases off when it is ahead, so the pack stays close.
         const gap = this.position - car.dist;
         let ratio = car.baseRatio;
         if (gap > 6000) ratio += 0.06;
@@ -374,7 +378,9 @@ export class Game {
     };
   }
 
-  // ---- deterministic screenshot states (?shot=start|race|curve|finish) ----
+  // ---- fixed screenshot states (?shot=start|race|curve|finish) ----
+  // Each one parks the game in a single frozen frame, so the four
+  // screenshots are byte-stable renders of the game's own code.
   applyShot(shot) {
     this.shotMode = shot;
     this.sound.muted = true;
@@ -382,7 +388,7 @@ export class Game {
       this.resetRace();
       this.phase = 'countdown';
       this.countdown = 2.4;
-      // Grid formation: rivals lined up ahead, player on the line.
+      // The grid: rivals lined up ahead, the player on the line.
       this.cars.forEach((c, i) => {
         const col = i % 2 === 0 ? -0.45 : 0.45;
         const row = Math.floor(i / 2);
@@ -406,8 +412,8 @@ export class Game {
       this.playerX = 0.25;
       this.speed = MAX_SPEED * 0.86;
       this.steer = 0.12;
-      // Two rivals just ahead to overtake, one alongside, the rest behind:
-      // mid-pack, a race to win.
+      // Two rivals just ahead to overtake, one alongside, the rest
+      // behind: mid-pack, with a race still to win.
       this.cars[0].dist = this.position + PLAYER_Z + 900;
       this.cars[0].z = this.cars[0].dist % this.track.length;
       this.cars[0].offset = -0.35;
@@ -432,8 +438,8 @@ export class Game {
       this.raceTime = 68.9;
       this.lapStart = 46.2;
       this.bestLap = 23.94;
-      // Park the camera just before the hairpin (segments ~510-560, at the
-      // end of the palm avenue).
+      // Park the camera just before the hairpin (segments ~510-560, at
+      // the end of the palm avenue).
       this.position = 495 * SEGMENT_LENGTH;
       this.playerX = -0.3;
       this.speed = MAX_SPEED * 0.58;

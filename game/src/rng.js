@@ -1,50 +1,54 @@
-// Ember Coast Rush — seeded RNG (mulberry32). Deterministic: the same seed
-// always builds the same track, the same rivals and the same screenshots.
+// Ember Coast Rush — tiny shared helpers: a seeded random stream, a few
+// number tools, and the clock / ranking text the HUD prints. Everything here
+// is pure, so the track, the rivals and the screenshots are the same on
+// every load for a given seed.
 export function mulberry32(seed) {
-  let a = seed >>> 0;
-  return function () {
-    a |= 0;
-    a = (a + 0x6d2b79f5) | 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  let state = seed >>> 0;
+  return function next() {
+    state = (state + 0x6d2b79f5) | 0;
+    let v = Math.imul(state ^ (state >>> 15), 1 | state);
+    v = (v + Math.imul(v ^ (v >>> 7), 61 | v)) ^ v;
+    return ((v ^ (v >>> 14)) >>> 0) / 4294967296;
   };
 }
 
-export function pick(rng, arr) {
-  return arr[Math.floor(rng() * arr.length)];
+export function pick(rng, items) {
+  return items[Math.floor(rng() * items.length)];
 }
 
-export function range(rng, min, max) {
-  return min + rng() * (max - min);
+export function range(rng, lo, hi) {
+  return lo + rng() * (hi - lo);
 }
 
-export function clamp(v, min, max) {
-  return Math.max(min, Math.min(max, v));
+export function clamp(v, lo, hi) {
+  if (v < lo) return lo;
+  if (v > hi) return hi;
+  return v;
 }
 
 export function lerp(a, b, t) {
   return a + (b - a) * t;
 }
 
-// Ease in/out for curve and hill transitions.
+// Smooth ramps used when a curve or a hill fades in and out.
 export function easeIn(a, b, t) {
   return a + (b - a) * t * t;
 }
 export function easeInOut(a, b, t) {
-  return a + (b - a) * (-Math.cos(t * Math.PI) / 2 + 0.5);
+  return a + (b - a) * (0.5 - Math.cos(t * Math.PI) / 2);
 }
 
+// "87.42" seconds -> "1:27.42".
 export function formatTime(seconds) {
   if (!isFinite(seconds) || seconds < 0) return '--:--.--';
-  const m = Math.floor(seconds / 60);
-  const s = seconds - m * 60;
-  return `${m}:${s.toFixed(2).padStart(5, '0')}`;
+  const mins = Math.floor(seconds / 60);
+  const rest = seconds - mins * 60;
+  return mins + ':' + rest.toFixed(2).padStart(5, '0');
 }
 
 export function ordinal(n) {
   if (n === 1) return '1st';
   if (n === 2) return '2nd';
   if (n === 3) return '3rd';
-  return `${n}th`;
+  return n + 'th';
 }

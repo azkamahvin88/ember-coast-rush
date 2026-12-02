@@ -1,4 +1,6 @@
-// Ember Coast Rush — all sound is synthesised with WebAudio. No audio files.
+// Ember Coast Rush — every sound is synthesised live with WebAudio:
+// a two-oscillator engine hum, looped noise for skids, and beeps for the
+// countdown and the finish jingle. No audio files anywhere.
 export class SoundEngine {
   constructor() {
     this.ctx = null;
@@ -19,7 +21,7 @@ export class SoundEngine {
       const AC = window.AudioContext || window.webkitAudioContext;
       if (!AC) return;
       this.ctx = new AC();
-      // Engine: two detuned saws through a lowpass.
+      // Engine: a saw and a square, detuned, through one lowpass.
       this.engineOsc = this.ctx.createOscillator();
       this.engineOsc.type = 'sawtooth';
       this.engineOsc2 = this.ctx.createOscillator();
@@ -35,7 +37,7 @@ export class SoundEngine {
       this.engineGain.connect(this.ctx.destination);
       this.engineOsc.start();
       this.engineOsc2.start();
-      // Skid: looped noise through a bandpass.
+      // Skid: one second of white noise, looped through a bandpass.
       const len = this.ctx.sampleRate;
       const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
       const data = buf.getChannelData(0);
@@ -57,6 +59,8 @@ export class SoundEngine {
     }
   }
 
+  // Called every frame while racing: pitch and loudness follow speed,
+  // and the skid layer fades in off-road or while sliding.
   setEngine(speedRatio, offroad, sliding) {
     if (!this.ctx || this.muted) {
       if (this.engineGain) this.engineGain.gain.value = 0;
@@ -87,7 +91,7 @@ export class SoundEngine {
       g.connect(this.ctx.destination);
       o.start(t);
       o.stop(t + dur + 0.02);
-    } catch { /* no audio, no problem */ }
+    } catch { /* silence is fine — the game plays without audio */ }
   }
 
   countdown() {

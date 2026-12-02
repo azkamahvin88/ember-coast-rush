@@ -17,9 +17,9 @@ node serve.ts        # then open http://localhost:8080
 - **P** pause · **M** sound on/off · **R** restart · **Enter** start
 
 First across the line after 3 laps wins. Watch the lap counter (top left),
-your position (top right), the speedometer (bottom right) and the track map
-(bottom left). The checkered gantry over the start straight is the finish
-line — every lap crosses it.
+your position (top right), the speedometer (bottom right) and the lap
+progress strip (bottom left). The checkered gantry over the start straight
+is the finish line — every lap crosses it.
 
 ## What the judge sees
 
@@ -64,7 +64,7 @@ beneath) plus a short outline of the source. The criteria, in order, are:
 a complete racing game shown in its screenshots (recognisable track, a car
 on it, lap counter, speed readout, meaningful finish line), then how it
 plays and how original it is. So the screenshots carry the entry — the
-game must read as "racing" at a glance, even shrunk.
+game must read as "racing" at a glance, even shrunk to a thumbnail.
 
 Candidates considered:
 
@@ -74,8 +74,8 @@ Candidates considered:
 2. **Pseudo-3D road racer (chosen)** — a road vanishing to a sunset
    horizon reads as racing instantly, even at 768 px wide; speed is felt
    through the roadside rushing past; the HUD (lap, speed, position,
-   minimap) sits on top of the same frame. More code than top-down, but
-   the rendering technique is well understood and fully deterministic.
+   progress strip) sits on top of the same frame. More code than top-down,
+   but the rendering technique is well understood and fully deterministic.
 3. **Kart racer with power-ups** — fun, but item boxes and pickups crowd
    the frame and dilute the "racing" read; the judge may see chaos
    instead of a race. Rejected.
@@ -91,7 +91,11 @@ Chosen: **(2) — "Ember Coast Rush"**, a pseudo-3D sunset coastal sprint:
 3 laps, 7 named rivals, position battle, best-lap timing, a checkered
 finish gantry, and a results table. The sunset palette (purple sky,
 orange sea band, yellow car) is picked so the cover stands out against
-other entries' daylight greens and greys on the Feed.
+other entries' daylight greens and greys on the Feed. Every screenshot
+frame carries the whole checklist at once — road, car, lap, speed,
+position, finish — so no single element has to be inferred from the
+others, and the cover (lap 2, mid-overtake) shows the race at its most
+contested moment rather than a static grid.
 
 ## Screenshots
 

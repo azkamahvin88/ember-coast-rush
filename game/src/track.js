@@ -1,7 +1,7 @@
-// Ember Coast Rush — the track. A closed coastal circuit built from fixed
-// sections with a seeded RNG, so every load (and every screenshot) sees the
-// same road. The road is a list of segments; each segment knows its curve,
-// its height and the roadside props standing on it.
+// Ember Coast Rush — the circuit. A closed coastal loop made of fixed
+// sections, so the road is identical on every load and every screenshot
+// shows the same coast. The road is a flat list of segments; each one
+// knows its curve, its height, and which roadside props stand on it.
 import { mulberry32, range, easeIn, easeInOut } from './rng.js';
 
 export const SEGMENT_LENGTH = 200;
@@ -15,8 +15,9 @@ export const PLAYER_Z = CAMERA_HEIGHT * CAMERA_DEPTH;
 export const MAX_SPEED = SEGMENT_LENGTH * 60; // world units per second
 export const TOP_SPEED_KMH = 320;
 
-// Roadside prop kinds, with their world width in road units (a car is ~550:
-// the road is 2200 wide with 3 lanes, so a car is about a quarter of it).
+// How wide each roadside prop is, in road units. A car spans ~550 units
+// (the road is 2200 wide over 3 lanes), so a palm at 700 is a little
+// wider than a car.
 export const PROP_KINDS = {
   palm: { w: 700 },
   sign: { w: 650 },
@@ -27,16 +28,17 @@ export const PROP_KINDS = {
 
 const TRACK_SEED = 20261202;
 
-function lastY(track) {
-  return track.segments.length === 0 ? 0 : track.segments[track.segments.length - 1].p2.world.y;
+function endHeight(track) {
+  const segs = track.segments;
+  return segs.length === 0 ? 0 : segs[segs.length - 1].p2.world.y;
 }
 
-function addSegment(track, curve, y) {
+function pushSegment(track, curve, y) {
   const n = track.segments.length;
   track.segments.push({
     index: n,
     curve,
-    p1: { world: { x: 0, y: lastY(track), z: n * SEGMENT_LENGTH }, camera: {}, screen: {} },
+    p1: { world: { x: 0, y: endHeight(track), z: n * SEGMENT_LENGTH }, camera: {}, screen: {} },
     p2: { world: { x: 0, y, z: (n + 1) * SEGMENT_LENGTH }, camera: {}, screen: {} },
     sprites: [],
     cars: [],
@@ -46,67 +48,77 @@ function addSegment(track, curve, y) {
   });
 }
 
-function addRoad(track, enter, hold, leave, curve, y) {
-  const startY = lastY(track);
-  const endY = startY + (y || 0) * SEGMENT_LENGTH;
+// A stretch of road: `enter` segments easing into the curve, `hold` at
+// full curve, `leave` easing back out, while the height eases from the
+// current level to `y` segment-lengths above it.
+function pushRoad(track, enter, hold, leave, curve, y) {
+  const startY = endHeight(track);
+  const targetY = startY + (y || 0) * SEGMENT_LENGTH;
   const total = enter + hold + leave;
-  for (let n = 0; n < enter; n++) addSegment(track, easeIn(0, curve, n / enter), easeInOut(startY, endY, n / total));
-  for (let n = 0; n < hold; n++) addSegment(track, curve, easeInOut(startY, endY, (enter + n) / total));
-  for (let n = 0; n < leave; n++) addSegment(track, easeInOut(curve, 0, n / leave), easeInOut(startY, endY, (enter + hold + n) / total));
+  for (let n = 0; n < enter; n++) {
+    pushSegment(track, easeIn(0, curve, n / enter), easeInOut(startY, targetY, n / total));
+  }
+  for (let n = 0; n < hold; n++) {
+    pushSegment(track, curve, easeInOut(startY, targetY, (enter + n) / total));
+  }
+  for (let n = 0; n < leave; n++) {
+    pushSegment(track, easeInOut(curve, 0, n / leave), easeInOut(startY, targetY, (enter + hold + n) / total));
+  }
 }
 
-function straight(track, len, y) {
-  addRoad(track, len, len, len, 0, y || 0);
+function pushStraight(track, len, y) {
+  pushRoad(track, len, len, len, 0, y || 0);
 }
 
-function addSprite(track, segmentIndex, kind, offset) {
-  const seg = track.segments[segmentIndex];
-  if (!seg) return;
-  seg.sprites.push({ kind, offset, worldW: PROP_KINDS[kind].w });
+function plant(track, index, kind, offset) {
+  const seg = track.segments[index];
+  if (seg) seg.sprites.push({ kind, offset, worldW: PROP_KINDS[kind].w });
 }
 
 export function buildTrack() {
   const track = { segments: [] };
   const rng = mulberry32(TRACK_SEED);
 
-  // The circuit: start/finish straight, coastal sweeper, hill climb, S-curves,
-  // palm avenue, hairpin, sunset straight home. ~620 segments, one lap
-  // around 18-24 seconds at race pace.
-  straight(track, 25); // start/finish straight (segment 0 = finish line)
-  addRoad(track, 30, 30, 30, 2, 0); // gentle right sweeper
-  addRoad(track, 20, 20, 20, -3, 12); // left climb
-  addRoad(track, 25, 25, 25, 4, -12); // right drop
-  addRoad(track, 15, 15, 15, -2, 0); // S left
-  addRoad(track, 15, 15, 15, 2, 0); // S right
-  straight(track, 40, 6); // palm avenue, slight rise
-  addRoad(track, 20, 10, 20, 6, 0); // hairpin right
-  addRoad(track, 25, 25, 25, -4, -8); // left downhill
-  straight(track, 35, 0); // sunset straight
-  addRoad(track, 20, 20, 20, 3, 10); // right climb
-  addRoad(track, 20, 20, 20, -3, -10); // left drop
-  straight(track, 30); // home straight back to the line
+  // The loop, in order: start/finish straight, coastal sweeper, hill
+  // climb, S-curves, palm avenue, hairpin, sunset straight, and the run
+  // home. 950 segments in all; one lap is roughly 18-24 seconds at
+  // race pace.
+  pushStraight(track, 25); // start/finish straight (segment 0 = finish line)
+  pushRoad(track, 30, 30, 30, 2, 0); // gentle right sweeper
+  pushRoad(track, 20, 20, 20, -3, 12); // left climb
+  pushRoad(track, 25, 25, 25, 4, -12); // right drop
+  pushRoad(track, 15, 15, 15, -2, 0); // S left
+  pushRoad(track, 15, 15, 15, 2, 0); // S right
+  pushStraight(track, 40, 6); // palm avenue, slight rise
+  pushRoad(track, 20, 10, 20, 6, 0); // hairpin right
+  pushRoad(track, 25, 25, 25, -4, -8); // left downhill
+  pushStraight(track, 35, 0); // sunset straight
+  pushRoad(track, 20, 20, 20, 3, 10); // right climb
+  pushRoad(track, 20, 20, 20, -3, -10); // left drop
+  pushStraight(track, 30); // home straight back to the line
 
-  // Finish-line gantry lives on segment 0; the start grid sits just behind it.
-  // Roadside props: deterministic scatter, denser on the straights.
+  // Roadside props: a seeded scatter, denser on the straights. The
+  // finish gantry sits on segment 0; the grid forms just behind it.
   const n = track.segments.length;
   for (let i = 4; i < n - 4; i++) {
     const seg = track.segments[i];
-    const r = rng();
+    const roll = rng();
     if (seg.curve === 0) {
-      if (r < 0.22) addSprite(track, i, 'palm', range(rng, 1.6, 2.6) * (rng() < 0.5 ? -1 : 1));
-      else if (r < 0.30) addSprite(track, i, 'sign', range(rng, 1.5, 2.2) * (rng() < 0.5 ? -1 : 1));
-      else if (r < 0.36) addSprite(track, i, 'bush', range(rng, 1.4, 2.4) * (rng() < 0.5 ? -1 : 1));
+      if (roll < 0.22) plant(track, i, 'palm', range(rng, 1.6, 2.6) * (rng() < 0.5 ? -1 : 1));
+      else if (roll < 0.30) plant(track, i, 'sign', range(rng, 1.5, 2.2) * (rng() < 0.5 ? -1 : 1));
+      else if (roll < 0.36) plant(track, i, 'bush', range(rng, 1.4, 2.4) * (rng() < 0.5 ? -1 : 1));
     } else {
-      if (r < 0.12) addSprite(track, i, 'palm', range(rng, 1.7, 2.6) * (rng() < 0.5 ? -1 : 1));
-      else if (r < 0.17) addSprite(track, i, 'rock', range(rng, 1.6, 2.4) * (rng() < 0.5 ? -1 : 1));
+      if (roll < 0.12) plant(track, i, 'palm', range(rng, 1.7, 2.6) * (rng() < 0.5 ? -1 : 1));
+      else if (roll < 0.17) plant(track, i, 'rock', range(rng, 1.6, 2.4) * (rng() < 0.5 ? -1 : 1));
     }
     // Lamps line the home straight and the start straight.
     if ((i < 25 || i > n - 32) && i % 6 === 0) {
-      addSprite(track, i, 'lamp', i % 12 === 0 ? -1.55 : 1.55);
+      plant(track, i, 'lamp', i % 12 === 0 ? -1.55 : 1.55);
     }
   }
 
-  // Minimap outline: accumulate the road's lateral drift from its curves.
+  // Lap-progress outline: the road's lateral drift, accumulated from
+  // its curves, so the HUD can place every car on the lap strip.
   const outline = [];
   let x = 0;
   let dx = 0;

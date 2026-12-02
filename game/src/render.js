@@ -1,6 +1,7 @@
-// Ember Coast Rush — the renderer. A pseudo-3D road: the track's segments are
-// projected from world space to the screen each frame, nearest first for the
-// road, farthest first for the sprites, over a painted sunset coast.
+// Ember Coast Rush — the renderer. A pseudo-3D road: each frame the
+// track's segments are projected from world space to the screen, the road
+// nearest-first, the roadside sprites far-to-near, over a sunset coast
+// painted in code.
 import {
   SEGMENT_LENGTH, ROAD_WIDTH, DRAW_DISTANCE, CAMERA_HEIGHT, CAMERA_DEPTH, PLAYER_Z, LANES,
 } from './track.js';
@@ -11,7 +12,7 @@ const COLORS = {
   dark: { road: '#646873', grass: '#c07f42', rumble: '#c23b3b', lane: '#f5f2e8' },
 };
 
-function polygon(ctx, x1, y1, x2, y2, x3, y3, x4, y4, color) {
+function quad(ctx, x1, y1, x2, y2, x3, y3, x4, y4, color) {
   ctx.fillStyle = color;
   ctx.beginPath();
   ctx.moveTo(x1, y1);
@@ -22,6 +23,9 @@ function polygon(ctx, x1, y1, x2, y2, x3, y3, x4, y4, color) {
   ctx.fill();
 }
 
+// Project one road point into screen space. `cameraZ` is the camera's
+// position along the track; points behind the camera get a tiny z so the
+// scale never divides by zero.
 function project(p, cameraX, cameraY, cameraZ, width, height) {
   p.camera.x = (p.world.x || 0) - cameraX;
   p.camera.y = (p.world.y || 0) - cameraY;
@@ -33,7 +37,7 @@ function project(p, cameraX, cameraY, cameraZ, width, height) {
   p.screen.w = Math.round(scale * ROAD_WIDTH * width / 2);
 }
 
-function exponentialFog(distance, density) {
+function fogFactor(distance, density) {
   return 1 / Math.exp(distance * distance * density);
 }
 
@@ -71,7 +75,7 @@ export class Renderer {
     grad.addColorStop(1, '#ffb347');
     g.fillStyle = grad;
     g.fillRect(0, 0, w, c.height);
-    // Sun, low over the sea.
+    // Sun, low over the sea, with a warm glow around it.
     const sx = w * 0.68;
     const sy = c.height * 0.66;
     const glow = g.createRadialGradient(sx, sy, 4, sx, sy, 120);
@@ -84,7 +88,7 @@ export class Renderer {
     g.beginPath();
     g.arc(sx, sy, 34, 0, Math.PI * 2);
     g.fill();
-    // A few drifting clouds, soft and low.
+    // A few soft, low clouds.
     g.fillStyle = 'rgba(255,220,200,0.22)';
     for (const [cx, cy, cw] of [[0.12, 0.2, 110], [0.3, 0.12, 80], [0.52, 0.26, 95], [0.85, 0.16, 90]]) {
       g.beginPath();
@@ -127,20 +131,20 @@ export class Renderer {
     const h = this.height;
     const horizon = Math.round(h * 0.42);
     ctx.drawImage(this.sky, 0, 0, w, horizon + 4);
-    // Sea band under the sky, above the road's horizon.
+    // Sea band under the sky, just above the road's horizon.
     const sea = ctx.createLinearGradient(0, horizon, 0, horizon + 26);
     sea.addColorStop(0, '#e2603f');
     sea.addColorStop(1, '#7a3a5e');
     ctx.fillStyle = sea;
     ctx.fillRect(0, horizon, w, 26);
-    // Ground base below the horizon: the road's segments paint over this, so
-    // no gap of bare canvas ever shows between the sea and the far road.
+    // Ground base below the horizon: the road's segments paint over
+    // this, so no bare-canvas gap ever shows between sea and far road.
     const ground = ctx.createLinearGradient(0, horizon + 26, 0, h);
     ground.addColorStop(0, '#c98a4b');
     ground.addColorStop(1, '#a86f38');
     ctx.fillStyle = ground;
     ctx.fillRect(0, horizon + 26, w, h - horizon - 26);
-    // Mountains parallax: two layers scrolling with the road's curve.
+    // Mountains, two parallax layers scrolling with the road's curve.
     const mH = this.mountains.height;
     const off1 = Math.round((skyOffset % 1) * w);
     ctx.drawImage(this.mountains, -off1, horizon - mH + 8);
@@ -152,7 +156,7 @@ export class Renderer {
     return horizon;
   }
 
-  // The road. `state` carries position, playerX, speed and the track.
+  // The road itself. `state` carries position, playerX, speed and track.
   drawRoad(state, horizon) {
     const ctx = this.ctx;
     const { track, position, playerX } = state;
@@ -160,7 +164,8 @@ export class Renderer {
     const h = this.height;
     const segments = track.segments;
     const n = segments.length;
-    // The camera's position wraps to one lap: segment world z runs 0..length.
+    // The camera's position wraps to one lap: segment world z runs
+    // 0..length, so a segment past the line is "looped".
     const pos = position % track.length;
     const baseSegment = segments[Math.floor(pos / SEGMENT_LENGTH) % n];
     const basePercent = (pos % SEGMENT_LENGTH) / SEGMENT_LENGTH;
@@ -175,7 +180,7 @@ export class Renderer {
     for (let s = 0; s < DRAW_DISTANCE; s++) {
       const segment = segments[(baseSegment.index + s) % n];
       segment.looped = segment.index < baseSegment.index;
-      segment.fog = exponentialFog(s / DRAW_DISTANCE, 5);
+      segment.fog = fogFactor(s / DRAW_DISTANCE, 5);
       segment.clip = maxy;
       project(segment.p1, playerX * ROAD_WIDTH - x, playerY + CAMERA_HEIGHT, pos - (segment.looped ? track.length : 0), w, h);
       project(segment.p2, playerX * ROAD_WIDTH - x - dx, playerY + CAMERA_HEIGHT, pos - (segment.looped ? track.length : 0), w, h);
@@ -197,43 +202,43 @@ export class Renderer {
   drawSegment(segment, p1, p2) {
     const ctx = this.ctx;
     const w = this.width;
-    const h = this.height;
     const colors = COLORS[segment.color];
     const fog = segment.fog;
+    // Haze a colour toward dusk purple as it fades into the distance.
     const shade = (hex) => {
       if (fog >= 0.98) return hex;
       const n = parseInt(hex.slice(1), 16);
       const r = (n >> 16) & 255;
       const g = (n >> 8) & 255;
       const b = n & 255;
-      const f = 0.55 + 0.45 * fog; // haze toward dusk purple
+      const f = 0.55 + 0.45 * fog;
       const mix = (v, m) => Math.round(v * f + m * (1 - f));
       return `rgb(${mix(r, 122)},${mix(g, 58)},${mix(b, 94)})`;
     };
-    const grassH = p1.y - p2.y;
+    const stripH = p1.y - p2.y;
     // A far segment is a sliver a pixel or two tall: its rumble and lane
-    // marks would float over the mountains as stray lines, so skip it
-    // whole — the ground base fill underneath already paints the sand.
-    if (grassH < 3) return;
-    // Grass / sand from the horizon line down to the road.
+    // marks would float over the mountains as stray lines, so skip the
+    // whole strip — the ground fill underneath already paints the sand.
+    if (stripH < 3) return;
+    // Sand from the horizon line down to the road.
     ctx.fillStyle = shade(colors.grass);
-    ctx.fillRect(0, p2.y, w, grassH);
-    polygon(ctx, p1.x - p1.w, p1.y, p1.x + p1.w, p1.y, p2.x + p2.w, p2.y, p2.x - p2.w, p2.y, shade(colors.rumble));
-    polygon(ctx, p1.x - p1.w * 0.94, p1.y, p1.x + p1.w * 0.94, p1.y, p2.x + p2.w * 0.94, p2.y, p2.x - p2.w * 0.94, p2.y, shade(colors.road));
-    // Lane markers, clamped to the screen: a near segment's road is far wider
-    // than the screen, and an unclamped marker quad would streak across the
-    // sand and sky as a stray dash.
+    ctx.fillRect(0, p2.y, w, stripH);
+    quad(ctx, p1.x - p1.w, p1.y, p1.x + p1.w, p1.y, p2.x + p2.w, p2.y, p2.x - p2.w, p2.y, shade(colors.rumble));
+    quad(ctx, p1.x - p1.w * 0.94, p1.y, p1.x + p1.w * 0.94, p1.y, p2.x + p2.w * 0.94, p2.y, p2.x - p2.w * 0.94, p2.y, shade(colors.road));
+    // Lane markers, clamped to the screen: a near segment's road is far
+    // wider than the screen, and an unclamped marker quad would streak
+    // across the sand and sky as a stray dash.
     if (segment.color === 'light') {
       const lanew1 = (p1.w * 2) / LANES;
       const lanew2 = (p2.w * 2) / LANES;
-      const cx = (v) => Math.max(-60, Math.min(w + 60, v));
+      const clampX = (v) => Math.max(-60, Math.min(w + 60, v));
       for (let lane = 1; lane < LANES; lane++) {
         const ax1 = p1.x - p1.w + lanew1 * lane;
         const ax2 = p2.x - p2.w + lanew2 * lane;
         const hw1 = p1.w * 0.012;
         const hw2 = p2.w * 0.012;
         if (Math.max(ax1 - hw1, ax2 - hw2) < -60 || Math.min(ax1 + hw1, ax2 + hw2) > w + 60) continue;
-        polygon(ctx, cx(ax1 - hw1), p1.y, cx(ax1 + hw1), p1.y, cx(ax2 + hw2), p2.y, cx(ax2 - hw2), p2.y, shade(colors.lane));
+        quad(ctx, clampX(ax1 - hw1), p1.y, clampX(ax1 + hw1), p1.y, clampX(ax2 + hw2), p2.y, clampX(ax2 - hw2), p2.y, shade(colors.lane));
       }
     }
   }
@@ -291,13 +296,13 @@ export class Renderer {
     const carH = carW * (150 / 220);
     const cx = w / 2 + steer * w * 0.02 + playerX * 0;
     const cy = h - carH * 0.62 + bounce;
-    // Shadow
+    // Soft shadow under the car.
     ctx.fillStyle = 'rgba(0,0,0,0.35)';
     ctx.beginPath();
     ctx.ellipse(cx, cy + carH * 0.52, carW * 0.42, carH * 0.1, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.drawImage(this.sprites.player, cx - carW / 2, cy - carH / 2, carW, carH);
-    // Speed lines at high speed
+    // Speed lines at the edges when flat out.
     if (speedRatio > 0.75) {
       ctx.strokeStyle = 'rgba(255,255,255,0.35)';
       ctx.lineWidth = 2;
@@ -314,9 +319,10 @@ export class Renderer {
     }
   }
 
-  // Sprites and cars, far to near, so nearer ones overlap farther ones.
+  // Sprites and rival cars, far to near, so nearer ones overlap the
+  // farther ones.
   drawObjects(state, view) {
-    const { track, position } = state;
+    const { track } = state;
     const segments = track.segments;
     const n = segments.length;
     const baseIndex = view.baseSegment.index;
